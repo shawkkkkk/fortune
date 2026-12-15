@@ -59,13 +59,16 @@ export function mergeClaimLinks(
   now = Date.now()
 ): SavedClaimLink[] {
   const byAccount = new Map(list.map((link) => [link.account, link]));
-  const touched: SavedClaimLink[] = [];
+  // Keyed by account: the same secret twice in one batch (two form rows) is one
+  // link, updated by the later row, not two entries spending cap slots.
+  const touched = new Map<string, SavedClaimLink>();
   for (const update of updates) {
     const account = claimAccountOf(update.secret);
     if (!account) continue;
-    const previous = byAccount.get(account);
+    const previous = touched.get(account) ?? byAccount.get(account);
     byAccount.delete(account);
-    touched.push({
+    touched.delete(account);
+    touched.set(account, {
       secret: update.secret,
       account,
       note: (update.note ?? previous?.note ?? "").slice(0, 80),
@@ -74,7 +77,7 @@ export function mergeClaimLinks(
       symbol: update.symbol ?? previous?.symbol ?? null,
     });
   }
-  return [...touched, ...byAccount.values()].slice(0, CLAIM_LINK_LIMIT);
+  return [...touched.values(), ...byAccount.values()].slice(0, CLAIM_LINK_LIMIT);
 }
 
 export function loadClaimLinks(chainId: number): SavedClaimLink[] {

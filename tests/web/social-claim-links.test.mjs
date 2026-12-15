@@ -277,3 +277,23 @@ test("claim links saved in the browser: valid, distinct, newest first, capped", 
   const many = mergeClaimLinks([], Array.from({ length: CLAIM_LINK_LIMIT + 5 }, () => ({ secret: newClaimSecret() })));
   assert.equal(many.length, CLAIM_LINK_LIMIT);
 });
+
+test("merging the same claim link twice in one batch keeps one distinct entry", () => {
+  // The launch form can carry the same secret on two rows, and links are saved
+  // before preflight rejects the duplicate share: the stored list must stay
+  // distinct (as parseClaimLinks guarantees) instead of spending cap slots on
+  // copies that the next load would silently drop.
+  const secret = newClaimSecret();
+  const curve = "0x" + "cd".repeat(20);
+  const merged = mergeClaimLinks([], [
+    { secret, note: "first row" },
+    { secret, curve, symbol: "CAT" },
+  ], 7);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].account, claimAccountOf(secret));
+  // The later update wins where it speaks and keeps what it leaves out.
+  assert.equal(merged[0].note, "first row");
+  assert.equal(merged[0].curve, curve);
+  assert.equal(merged[0].symbol, "CAT");
+  assert.equal(merged[0].createdAt, 7);
+});
